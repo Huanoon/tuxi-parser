@@ -1,0 +1,10 @@
+# 本地运行产物 / 隐私数据，不要提交
+.workbuddy/
+data/
+node_modules/
+.tuxi-server.pid
+*.log
+图析下载/
+*.zip
+Thumbs.db
+.DS_Store

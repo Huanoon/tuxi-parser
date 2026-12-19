@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>图析 · 抖音 / 小红书图文解析</title>
+<meta name="description" content="粘贴抖音或小红书作品链接，解析标题、文案、作者与全部图片，支持实况图转视频下载。">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23ff2e55'/%3E%3Cstop offset='1' stop-color='%23ff7a45'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='url(%23g)'/%3E%3Cpath d='M16 20h32v6H36v22h-8V26H16z' fill='%23fff'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
+  <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.07 0l3-3a5 5 0 0 0-7.07-7.07l-1.2 1.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M14 11a5 5 0 0 0-7.07 0l-3 3a5 5 0 0 0 7.07 7.07l1.2-1.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-clip" viewBox="0 0 24 24"><rect x="8" y="3" width="10" height="4" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 5H6.5A1.5 1.5 0 0 0 5 6.5v13A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5v-13A1.5 1.5 0 0 0 17.5 5H16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+  <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z" fill="currentColor"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z" fill="currentColor"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11m0 0l-4-4m4 4l4-4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 19h14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M5 15V6a2 2 0 0 1 2-2h9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z" fill="currentColor"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3.5l9.5 16.5h-19z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 10v4.5" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><circle cx="12" cy="17.2" r="1.1" fill="currentColor"/></symbol>
+  <symbol id="i-left" viewBox="0 0 24 24"><path d="M14.5 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-right" viewBox="0 0 24 24"><path d="M9.5 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-zip" viewBox="0 0 24 24"><path d="M4 6.5A1.5 1.5 0 0 1 5.5 5h5l2 2.5h6A1.5 1.5 0 0 1 20 9v9.5a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 10v2m0 2v2m0 2v1.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 11v5.5" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><circle cx="12" cy="7.8" r="1.1" fill="currentColor"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><path d="M19.8 4.5v4h-4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-live" viewBox="0 0 24 24"><circle cx="12" cy="12" r="2.6" fill="currentColor"/><path d="M7.2 7.2a6.8 6.8 0 0 0 0 9.6M16.8 7.2a6.8 6.8 0 0 1 0 9.6M4.2 4.2a11 11 0 0 0 0 15.6M19.8 4.2a11 11 0 0 1 0 15.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+  <symbol id="i-image" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="8.6" cy="9.6" r="1.4" fill="currentColor"/><path d="M4.5 16.5l4.6-4.2 3.4 3 2.4-2 4.6 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-like" viewBox="0 0 24 24"><path d="M12 20.2s-7.4-4.6-7.4-10A4.2 4.2 0 0 1 12 7.8a4.2 4.2 0 0 1 7.4 2.4c0 5.4-7.4 10-7.4 10z" fill="currentColor"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.6" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M4.5 20c.8-3.6 3.8-5.6 7.5-5.6s6.7 2 7.5 5.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+</svg>
+
+<div class="bg-decor" aria-hidden="true"><span class="blob blob-a"></span><span class="blob blob-b"></span><span class="blob blob-c"></span></div>
+
+<header class="topbar">
+  <a class="brand" href="/" aria-label="图析 首页">
+    <span class="brand-mark"><svg class="ico"><use href="#i-link"/></svg></span>
+    <span class="brand-text"><strong>图析</strong><small>抖音 / 小红书 · 图文解析</small></span>
+  </a>
+  <div class="top-right">
+    <button type="button" class="pill pill-btn" id="cookieBtn" title="配置小红书登录态 Cookie（仅保存在本机）">
+      <i class="pill-dot off" id="cookieDot"></i><span id="cookieBtnText">小红书 Cookie：未配置</span>
+    </button>
+    <span class="pill"><i class="pill-dot"></i>本地运行</span>
+    <a class="top-link" href="#help">使用说明</a>
+  </div>
+</header>
+
+<main class="container">
+  <section class="hero">
+    <span class="eyebrow"><svg class="ico"><use href="#i-spark"/></svg>支持抖音图文 · 实况图 · 小红书图文笔记</span>
+    <h1>粘贴链接，把<em>原图</em>和<em>实况</em>一起带走</h1>
+    <p class="sub">自动识别作者、文案与全部图片；实况图可转成视频下载。粘贴抖音主页链接还能列出最新作品，视频 / 图文逐个下载。</p>
+
+    <form class="input-card" id="parseForm" autocomplete="off">
+      <label class="sr-only" for="linkInput">作品链接</label>
+      <textarea id="linkInput" rows="1" spellcheck="false" placeholder="粘贴作品链接（抖音 / 小红书）、抖音主页链接，或整段分享文案…"></textarea>
+      <div class="input-bar">
+        <div class="input-tips">
+          <svg class="ico"><use href="#i-info"/></svg>
+          <span>按 <kbd>Enter</kbd> 直接解析，<kbd>Shift</kbd>+<kbd>Enter</kbd> 换行</span>
+        </div>
+        <div class="input-btns">
+          <button type="button" class="btn ghost" id="clearBtn" hidden>清空</button>
+          <button type="button" class="btn ghost" id="pasteBtn"><svg class="ico"><use href="#i-clip"/></svg>粘贴</button>
+          <button type="submit" class="btn primary lg" id="parseBtn"><span class="btn-inner"><svg class="ico"><use href="#i-spark"/></svg><span>解析作品</span></span></button>
+        </div>
+      </div>
+    </form>
+
+    <div class="samples" id="samples">
+      <span class="samples-label">没有现成链接？试试示例</span>
+      <button type="button" class="chip" data-demo="douyin"><i class="dot"></i>抖音图文 + 实况</button>
+      <button type="button" class="chip xhs" data-demo="xhs"><i class="dot"></i>小红书图文</button>
+      <button type="button" class="chip" data-demo="home"><i class="dot"></i>抖音主页（3 个作品）</button>
+      <span class="samples-sep" aria-hidden="true"></span>
+      <button type="button" class="chip err" data-demo="err:notfound">作品不存在</button>
+      <button type="button" class="chip err" data-demo="err:blocked">需要登录验证</button>
+      <button type="button" class="chip err" data-demo="err:timeout">解析超时</button>
+      <button type="button" class="chip err" data-demo="err:empty">无媒体内容</button>
+    </div>
+
+    <div class="history" id="history" hidden></div>
+  </section>
+
+  <section id="stage" class="stage" aria-live="polite"></section>
+
+  <section class="help" id="help">
+    <h2 class="help-title">三步拿到原图</h2>
+    <div class="help-grid">
+      <article class="help-card">
+        <span class="help-num">01</span>
+        <h3>复制作品链接</h3>
+        <p>在抖音或小红书 App 里点「分享 → 复制链接」。整段分享文案不用删，直接粘进来也能识别出里面的链接。</p>
+      </article>
+      <article class="help-card">
+        <span class="help-num">02</span>
+        <h3>解析作品或主页</h3>
+        <p>作品链接几秒内读出作者、文案与全部图片，带「实况」标记的图可转成 MP4。粘贴抖音主页链接（douyin.com/user/… 或主页分享短链）会列出最新作品，视频直接下载，图文点开拿原图。</p>
+      </article>
+      <article class="help-card">
+        <span class="help-num">03</span>
+        <h3>下载保存</h3>
+        <p>先选「图片格式」：JPG 体积小、PNG 无损，平台返回的 WebP 会自动转成你选的格式。点图片可放大预览，键盘 ← → 翻页；单张下载，或按「打包下载」存成 ZIP。</p>
+      </article>
+    </div>
+    <div class="notice">
+      <span class="notice-icon"><svg class="ico"><use href="#i-lock"/></svg></span>
+      <div>
+        <strong>关于失败提示与使用边界</strong>
+        <p>提示「需要登录或验证」时，点「配置小红书 Cookie」，把浏览器里已登录小红书的 Cookie 贴进来再试，通常能过；提示「内容暂时无法访问」多半是作品被删除、设为私密或链接过期，回 App 重新复制分享链接。解析只读取平台页面，请仅用于个人备份，版权归原作者所有。</p>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="footer">
+  <span>图析 · 本地运行，除请求平台公开页面与图片外不上传任何数据</span>
+  <span class="footer-dot">·</span>
+  <span>Node.js 零第三方依赖</span>
+</footer>
+
+<div class="modal" id="cookieModal" hidden role="dialog" aria-modal="true" aria-labelledby="cookieTitle">
+  <div class="modal-backdrop" data-cookie-close></div>
+  <section class="modal-card">
+    <button type="button" class="modal-close" data-cookie-close aria-label="关闭设置"><svg class="ico"><use href="#i-close"/></svg></button>
+    <span class="modal-kicker">可选设置 · 只保存在本机</span>
+    <h2 id="cookieTitle">小红书 Cookie（登录态）</h2>
+    <p class="modal-desc">小红书网页版对未登录请求经常要求登录或人机验证。把你浏览器里<strong>已登录小红书</strong>的 Cookie 贴进来，解析时会带上它再请求，成功率会高很多。Cookie 只写进这台机器的用户目录 <code>~/.tuxi-data/xhs-cookie.txt</code>（不在网页项目文件夹里，发布代码不会带上它），只会在请求 <code>xiaohongshu.com</code> 时作为请求头发送，不会上传到别处，也不会写进日志。Cookie 相当于登录凭证，别把这个文件或内容发给别人。</p>
+    <ol class="modal-steps">
+      <li>用 Chrome 或 Edge 打开 <code>xiaohongshu.com</code> 并登录自己的账号；</li>
+      <li>按 <kbd>F12</kbd> 打开开发者工具，切到 <b>Network（网络）</b> 面板，刷新页面；</li>
+      <li>点列表里第一条 <code>explore</code> 或 <code>homefeed</code> 请求（类型是 <code>document</code>，不是 <code>xhr</code> 的 <code>ds</code> 接口）；</li>
+      <li><b>最简单</b>：在左侧该请求上点<b>右键 → Copy（复制）→ Copy as cURL (bash)</b>，把整段原样粘到下面，保存时会自动抽出 Cookie；</li>
+      <li>或者手动：右侧 <b>Headers（标头）</b> 往下滚到 <b>Request Headers（请求标头）</b>，找小写的 <code>cookie:</code> 那一行，复制它的值。<b>不要复制上面的 General / Response Headers（响应标头）</b>——那里面的 <code>access-control-allow-origin</code>、<code>content-length</code> 之类不是 Cookie。</li>
+    </ol>
+    <p class="modal-desc modal-desc-sub">粘贴后点「保存」，会自动识别 Cookie 值、整行 <code>cookie: …</code>、请求头多行片段，或整段 cURL / Copy as fetch 内容。只拿 Cookie 本身，其它请求头会被丢掉。</p>
+    <label class="sr-only" for="cookieInput">Cookie 内容</label>
+    <textarea id="cookieInput" rows="4" spellcheck="false" autocomplete="off" placeholder="web_session=04…; a1=19…; webId=…; gid=…&#10;（也可以直接粘贴整段 Copy as cURL (bash) 的内容）"></textarea>
+    <p class="modal-error" id="cookieError" hidden role="alert"></p>
+    <div class="modal-status" id="cookieStatus">当前状态：未配置</div>
+    <div class="modal-actions">
+      <button type="button" class="btn ghost sm" id="cookieClearBtn">清除已保存的 Cookie</button>
+      <span class="spacer"></span>
+      <button type="button" class="btn ghost" data-cookie-close>取消</button>
+      <button type="button" class="btn primary" id="cookieSaveBtn"><svg class="ico"><use href="#i-lock"/></svg><span id="cookieSaveText">保存</span></button>
+    </div>
+  </section>
+</div>
+
+<div class="lightbox" id="lightbox" hidden role="dialog" aria-modal="true" aria-label="图片预览">
+  <div class="lb-backdrop" data-lb-close></div>
+  <button type="button" class="lb-close" data-lb-close aria-label="关闭预览"><svg class="ico"><use href="#i-close"/></svg></button>
+  <button type="button" class="lb-nav lb-prev" id="lbPrev" aria-label="上一张"><svg class="ico"><use href="#i-left"/></svg></button>
+  <figure class="lb-figure">
+    <img id="lbImg" alt="" draggable="false">
+    <figcaption id="lbCap"></figcaption>
+  </figure>
+  <button type="button" class="lb-nav lb-next" id="lbNext" aria-label="下一张"><svg class="ico"><use href="#i-right"/></svg></button>
+  <div class="lb-bar">
+    <span class="lb-count" id="lbCount">1 / 1</span>
+    <button type="button" class="btn primary sm" id="lbDownload"><svg class="ico"><use href="#i-download"/></svg>下载这张原图</button>
+  </div>
+</div>
+
+<div class="toasts" id="toasts" aria-live="polite" aria-atomic="false"></div>
+
+<script src="/app.js" defer></script>
+</body>
+</html>

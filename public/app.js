@@ -54,6 +54,7 @@
     home: null,
     homeDetail: null,
     moreBusy: false,
+    retryMoreHome: false,
     zipBusy: false,
     stepTimers: [],
     cookies: { xhs: null, douyin: null },
@@ -110,11 +111,20 @@
       .join('&');
   }
 
+  /** 下载文件名前缀：取标题前 6 个字（去掉换行 / 文件名非法字符与空白），没有标题就用文案，再没有就「作品」 */
   function fileBase(data) {
-    const raw = `${(data.author && data.author.nickname) || '作者'}_${data.title || '作品'}`;
-    let s = raw.replace(/[\\/:*?"<>|\r\n\t]/g, ' ').replace(/\s+/g, ' ').trim();
-    if (s.length > 34) s = s.slice(0, 34).trim();
-    return s || '图析作品';
+    const rawTitle = (data && (data.title || data.desc || data.profile && data.profile.nickname)) || '作品';
+    const seg = String(rawTitle)
+      .replace(/[\\/:*?"<>|\r\n\t#]/g, '')
+      .replace(/\s+/g, '');
+    let s = Array.from(seg).slice(0, 6).join('');
+    s = s.replace(/^\.+/, '').replace(/[. ]+$/, '');
+    return s || '作品';
+  }
+
+  /** 序号：001、002…（3 位） */
+  function seqNo(n) {
+    return String(Math.max(1, Number(n) || 1)).padStart(3, '0');
   }
 
   function imageItems(data) {
@@ -122,7 +132,7 @@
     return data.images.map((im, i) => ({
       url: im.url,
       kind: 'image',
-      name: `${base}_${String(i + 1).padStart(2, '0')}.jpg`,
+      name: `${base}_${seqNo(i + 1)}.jpg`,
       ref: data.pageUrl,
       live: im.live || null,
     }));
@@ -135,7 +145,8 @@
     return {
       url: im.live.url,
       kind: 'video',
-      name: `${base}_实况_${String(im.index).padStart(2, '0')}.mp4`,
+      // 实况视频沿用对应图片的序号：第 3 张图 → xxx_003.mp4
+      name: `${base}_${seqNo(im.index != null ? im.index : imageIndex + 1)}.mp4`,
       ref: data.pageUrl,
     };
   }
@@ -549,8 +560,8 @@
       const zipBlob = buildZipBlob(entries);
       const okCount = items.length - failures.length;
       const zipName = isVideoMode
-        ? `${fileBase(data)}_全部_${liveTotal ? '实况MP4版' : '图片_JPG'}.zip`
-        : `${fileBase(data)}_全部图片_${fmt.label}.zip`;
+        ? `${fileBase(data)}_${liveTotal ? '实况MP4' : '图片' + '_' + fmt.label}.zip`
+        : `${fileBase(data)}_图片_${fmt.label}.zip`;
       saveBlob(zipBlob, zipName);
       const summary = isVideoMode
         ? `${okCount} 项（实况 MP4 ${okLive} 段 + 普通图 JPG ${okCount - okLive} 张）`
@@ -1108,7 +1119,7 @@
 
     const videoItems = works
       .filter((w) => w.type === 'video' && w.video && w.video.url)
-      .map((w) => ({ url: w.video.url, kind: 'video', name: `${fileBase(w)}.mp4`, ref: w.pageUrl }));
+      .map((w, i) => ({ url: w.video.url, kind: 'video', name: `${fileBase(w)}_${seqNo(i + 1)}.mp4`, ref: w.pageUrl }));
 
     const noteText = home.domFallback
       ? `这个${plat}主页没有直接返回${noun}详情接口，列表是从页面卡片里读的（封面 / 标题 / 点赞${isXhs ? '' : ' / 置顶'}）。点开${isXhs ? '笔记' : '图文作品'}时会再解析它的${isXhs ? '图片 / 视频' : '原图列表'}；视频${noun}会解析后再下载。`
@@ -1117,8 +1128,10 @@
         : '视频卡片可直接下载 MP4；图文卡片点「查看原图」进入详情，按所选下载格式保存或打包：JPG / PNG 存图片，「视频」把实况图存成 MP4（普通图片仍按 JPG）；实况图在格子上点 ▶ 也能单独下视频，右侧 ZIP 按钮可直接打包这组图。';
 
     const moreHint = isXhs
-      ? '小红书对未登录访问较敏感，点一下会带上你的小红书 Cookie 再试一次'
-      : '未登录通常只给第一页（页面提示「登录后查看更多作品」），可在右上角配置「抖音 Cookie」登录后再点';
+      ? '会带上你的小红书 Cookie 打开主页并自动下滑读取下一页（约 5～10 秒）'
+      : home.cursor
+        ? '会带上你的抖音 Cookie 打开主页、滚到底触发下一页（约 10 秒）'
+        : '抖音加载更多需要登录态：请先在右上角配置「抖音 Cookie」，再点这里读取下一页';
 
     el.stage.innerHTML = `
       <article class="panel result home">
@@ -1185,9 +1198,16 @@
   async function loadMoreHome(btn) {
     const home = state.home;
     if (!home || !home.hasMore || state.moreBusy) return;
-    state.moreBusy = true;
     const isXhsHome = home.platform === 'xhs';
     const noun = isXhsHome ? '笔记' : '作品';
+    // 抖音主页（DOM 兜底 / 未带分页位置）第一次加载更多前先要有登录态：没配置就直接引导去配置
+    if (!isXhsHome && !home.cursor && !(state.cookies.douyin && state.cookies.douyin.configured)) {
+      state.retryMoreHome = true;
+      toast('抖音加载更多需要登录态：请先配置「抖音 Cookie」，保存后会自动继续加载', 'info', 3800);
+      openCookieModal('douyin');
+      return;
+    }
+    state.moreBusy = true;
     const orig = btn ? btn.innerHTML : '';
     if (btn) {
       btn.disabled = true;
@@ -1237,8 +1257,8 @@
         renderHomepage();
         window.scrollTo(0, y);
         const msg = isXhsHome
-          ? `小红书这次没有返回更多笔记（可能需要登录 / 风控，或已经到底了）；当前已是最新 ${home.works.length} 篇`
-          : `抖音要求登录后才能查看更多作品（页面提示「登录后查看更多作品」），右上角配置「抖音 Cookie」后再点；当前已是最新 ${home.works.length} 个`;
+          ? `这次没有读到更多笔记（可能已经到底，或小红书限制了翻页）；当前共 ${home.works.length} 篇`
+          : `这次没有读到更多作品（可能已经到底；如果主页显示还有更多，先在右上角配置「抖音 Cookie」登录后再点）；当前共 ${home.works.length} 个`;
         updateToast(pending, msg, 'info', 5200);
       }
     } catch (err) {
@@ -1503,7 +1523,8 @@
         if (act === 'work-video') {
           const w = home.works[idx];
           if (w && w.video && w.video.url) {
-            downloadWithToast({ url: w.video.url, kind: 'video', name: `${fileBase(w)}.mp4`, ref: w.pageUrl }, btn);
+            const vNo = home.works.slice(0, idx + 1).filter((x) => x.type === 'video' && x.video && x.video.url).length;
+            downloadWithToast({ url: w.video.url, kind: 'video', name: `${fileBase(w)}_${seqNo(vNo)}.mp4`, ref: w.pageUrl }, btn);
           } else if (w) {
             runParse({ input: w.pageUrl });
           }
@@ -1521,8 +1542,9 @@
         if (g === 'zip-home-videos') {
           const items = home.works
             .filter((w) => w.type === 'video' && w.video && w.video.url)
-            .map((w) => ({ url: w.video.url, kind: 'video', name: `${fileBase(w)}.mp4`, ref: w.pageUrl }));
-          if (items.length) runZip(items, `${String((home.profile && home.profile.nickname) || '抖音用户').replace(/[\\/:*?"<>|\s]+/g, ' ').trim()}_主页视频`, btn);
+            .map((w, i) => ({ url: w.video.url, kind: 'video', name: `${fileBase(w)}_${seqNo(i + 1)}.mp4`, ref: w.pageUrl }));
+          const homeBase = fileBase({ title: (home.profile && home.profile.nickname) || '主页' });
+          if (items.length) runZip(items, `${homeBase}_主页视频`, btn);
           return;
         }
         return;
@@ -1571,7 +1593,7 @@
       }
       if (g === 'dl-video') {
         if (!data.video) return;
-        downloadWithToast({ url: data.video.url, kind: 'video', name: `${fileBase(data)}.mp4`, ref: data.pageUrl }, btn);
+        downloadWithToast({ url: data.video.url, kind: 'video', name: `${fileBase(data)}_001.mp4`, ref: data.pageUrl }, btn);
         return;
       }
       return;
@@ -1946,6 +1968,10 @@
         const converted = json.converted ? '（已自动从粘贴的整段内容里提取 Cookie）' : '';
         toast(`${meta.name} Cookie 已保存到本机（${json.pairs} 项）${converted}，仅用于请求 ${meta.host}`, 'ok', 4200);
         if (state.query && state.error) runParse(state.query);
+        if (state.retryMoreHome && state.home && state.home.hasMore) {
+          state.retryMoreHome = false;
+          setTimeout(() => loadMoreHome(null), 320);
+        }
       } catch {
         setCookieError({ title: '保存失败', message: '本地服务没有响应', hint: '双击项目文件夹里的「启动图析.bat」启动服务后再保存（或在本目录运行 node server.js）。' });
         toast('保存失败：本地服务没有响应', 'err', 3200);

@@ -889,3 +889,19 @@ body.lb-open .toasts { bottom: auto; top: 20px; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; scroll-behavior: auto !important; }
 }
+
+/* ---------- 实况图视频选项（下载格式=视频 / 格子 ▶ 按钮 / 灯箱视频按钮） ---------- */
+
+.tile-actions { gap: 6px; }
+.tile-actions .icon-btn { width: 36px; height: 36px; }
+.tile-actions .icon-btn.video-btn { background: rgba(255, 46, 85, 0.9); border-color: rgba(255, 255, 255, 0.25); }
+.tile-actions .icon-btn.video-btn:hover { background: #ff2e55; }
+
+.lb-video-btn { background: rgba(255, 255, 255, 0.14) !important; color: #fff !important; border-color: rgba(255, 255, 255, 0.24) !important; }
+.lb-video-btn:hover { background: rgba(255, 255, 255, 0.24) !important; }
+.lb-video-btn .ico { color: #fff; }
+
+.lb-bar { max-width: calc(100vw - 20px); }
+@media (max-width: 600px) {
+  .lb-bar { flex-wrap: wrap; justify-content: center; border-radius: 20px; row-gap: 6px; }
+}

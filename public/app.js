@@ -22,6 +22,7 @@
     lbPrev: $('#lbPrev'),
     lbNext: $('#lbNext'),
     lbDownload: $('#lbDownload'),
+    lbVideo: $('#lbVideo'),
     toasts: $('#toasts'),
     cookieBtn: $('#cookieBtn'),
     cookieDot: $('#cookieDot'),
@@ -116,6 +117,7 @@
       kind: 'image',
       name: `${base}_${String(i + 1).padStart(2, '0')}.jpg`,
       ref: data.pageUrl,
+      live: im.live || null,
     }));
   }
 
@@ -240,32 +242,46 @@
   }
 
   /* ------------------------------------------------------------------ */
-  /* 图片格式（JPG / PNG）：浏览器端转换 + 客户端 ZIP                       */
+  /* 下载格式（图片 JPG / PNG；实况图可选「视频」存 MP4）：浏览器端转换 + 客户端 ZIP */
   /* ------------------------------------------------------------------ */
 
   const IMG_FORMAT_KEY = 'tuxi.imgFormat.v1';
   const IMG_FORMATS = {
     jpg: { key: 'jpg', mime: 'image/jpeg', ext: '.jpg', label: 'JPG', quality: 0.92 },
     png: { key: 'png', mime: 'image/png', ext: '.png', label: 'PNG' },
+    video: { key: 'video', mime: 'video/mp4', ext: '.mp4', label: '视频', quality: 0 },
   };
 
   function getImgFormat() {
     try {
-      return localStorage.getItem(IMG_FORMAT_KEY) === 'png' ? 'png' : 'jpg';
+      const v = localStorage.getItem(IMG_FORMAT_KEY);
+      return v === 'png' || v === 'video' ? v : 'jpg';
     } catch {
       return 'jpg';
     }
   }
 
-  /** 切换图片下载格式，并同步结果区按钮文案与灯箱 */
+  /** 「视频」只作用于实况图：普通图片仍按 JPG 保存，避免出现 WebP 或无法保存的情况 */
+  function stillImageFormat(fmtKey) {
+    return fmtKey === 'png' ? 'png' : 'jpg';
+  }
+
+  /** 「打包下载」按钮文案：视频模式下说明实况图（MP4）与普通图（JPG）各存什么 */
+  function zipButtonLabel(fmtKey, total, live) {
+    if (fmtKey === 'video') {
+      return live ? `打包下载 · ${live} 段实况MP4 + ${total - live} 张 JPG` : `打包下载 · ${total} 张 JPG（无实况）`;
+    }
+    return `打包下载 · ${total} 张 ${IMG_FORMATS[fmtKey].label}`;
+  }
+
+  /** 切换下载格式，并同步结果区按钮文案与灯箱 */
   function setImgFormat(key) {
-    const next = key === 'png' ? 'png' : 'jpg';
+    const next = key === 'png' || key === 'video' ? key : 'jpg';
     try {
       localStorage.setItem(IMG_FORMAT_KEY, next);
     } catch {
       /* 隐私模式下可能写不了，忽略 */
     }
-    const fmt = IMG_FORMATS[next];
     $$('.fmt-opt', el.stage).forEach((b) => {
       const on = b.dataset.fmt === next;
       b.classList.toggle('on', on);
@@ -273,7 +289,9 @@
     });
     const zipBtn = $('[data-global="zip-images"]', el.stage);
     const zipLabel = zipBtn && zipBtn.querySelector('[data-zip-label]');
-    if (zipLabel) zipLabel.textContent = `打包下载 · ${zipBtn.dataset.count} 张 ${fmt.label}`;
+    if (zipLabel) {
+      zipLabel.textContent = zipButtonLabel(next, Number(zipBtn.dataset.count) || 0, Number(zipBtn.dataset.live) || 0);
+    }
     if (state.lb.open) syncLightbox();
   }
 
@@ -345,7 +363,8 @@
    * - WebP / AVIF / SVG 等一律用浏览器 canvas 转成 JPG 或 PNG，绝不把 WebP 存给用户
    */
   async function buildImageFile(item, fmtKey) {
-    const fmt = IMG_FORMATS[fmtKey] || IMG_FORMATS.jpg;
+    // 这里的 fmtKey 只接受 jpg / png；调用方传 'video' 时普通图片按 JPG 兜底
+    const fmt = IMG_FORMATS[stillImageFormat(fmtKey)] || IMG_FORMATS.jpg;
     const url = '/api/download?' + buildQuery({ url: item.url, name: 'source.bin', kind: 'image', ref: item.ref });
     const { blob: original } = await fetchBinary(url);
     const type = (original.type || '').split(';')[0].trim().toLowerCase();
@@ -358,17 +377,23 @@
     return { blob: converted, name: base + fmt.ext, converted: true, sourceType: type };
   }
 
-  async function downloadImageWithToast(item, btn) {
+  async function downloadImageWithToast(item, btn, opts = {}) {
     if (!item || !item.url) {
       toast('没有可下载的地址', 'err');
       return;
     }
     const fmtKey = getImgFormat();
-    const fmt = IMG_FORMATS[fmtKey];
+    // 选了「视频」且这张是实况图：直接保存实况视频 MP4（「封面原图」按钮传 imageOnly 时不走这里）
+    if (!opts.imageOnly && fmtKey === 'video' && item.live && item.live.url) {
+      downloadWithToast({ url: item.live.url, kind: 'video', name: `${stripExt(item.name)}.mp4`, ref: item.ref }, btn);
+      return;
+    }
+    const stillKey = stillImageFormat(fmtKey);
+    const fmt = IMG_FORMATS[stillKey];
     if (btn) btn.disabled = true;
     const pending = toast(`正在准备 ${stripExt(shortName(item.name))}${fmt.ext}…`, 'loading', 0);
     try {
-      const { blob, name, converted, sourceType } = await buildImageFile(item, fmtKey);
+      const { blob, name, converted, sourceType } = await buildImageFile(item, stillKey);
       saveBlob(blob, name);
       const note = converted ? `，已从 ${mimeLabel(sourceType)} 转为 ${fmt.label}` : '';
       updateToast(pending, `已保存：${name}（${formatBytes(blob.size)}${note}）`, 'ok', 4000);
@@ -455,16 +480,20 @@
     return new Blob([...parts, ...central, end], { type: 'application/zip' });
   }
 
-  /** 打包下载全部图片：逐张取原图 → 按所选格式转换 → 浏览器端打 ZIP */
+  /** 打包下载全部内容：图片按所选格式转换；选了「视频」时实况图抓 MP4、普通图按 JPG → 浏览器端打 ZIP */
   async function downloadImagesZip(data, btn) {
     if (state.zipBusy) return;
     const fmtKey = getImgFormat();
-    const fmt = IMG_FORMATS[fmtKey];
+    const isVideoMode = fmtKey === 'video';
+    const stillKey = stillImageFormat(fmtKey);
+    const fmt = IMG_FORMATS[stillKey];
     const items = imageItems(data);
     if (!items.length) {
       toast('没有可打包的图片', 'info');
       return;
     }
+    const liveTotal = items.filter((it) => it.live && it.live.url).length;
+    const modeText = isVideoMode ? '实况 MP4 / 普通图 JPG' : fmt.label;
     state.zipBusy = true;
     const orig = btn ? btn.innerHTML : '';
     const setBtnText = (text) => {
@@ -474,35 +503,52 @@
     };
     if (btn) {
       btn.disabled = true;
-      btn.innerHTML = `<span class="spinner"></span><span>转换并打包中 · 0 / ${items.length}</span>`;
+      btn.innerHTML = `<span class="spinner"></span><span>打包中 · 0 / ${items.length}</span>`;
     }
-    const pending = toast(`正在转换并打包 0 / ${items.length}（${fmt.label}）…`, 'loading', 0);
+    const pending = toast(`正在打包 0 / ${items.length}（${modeText}）…`, 'loading', 0);
     try {
       const enc = new TextEncoder();
       const entries = [];
       const failures = [];
+      let okLive = 0;
       for (let i = 0; i < items.length; i++) {
+        const item = items[i];
+        const takeVideo = isVideoMode && item.live && item.live.url;
         try {
-          const { blob, name } = await buildImageFile(items[i], fmtKey);
-          entries.push({ name, data: new Uint8Array(await blob.arrayBuffer()) });
+          if (takeVideo) {
+            // 实况图 → 直接取 MP4 原视频（不经过图片格式转换）
+            const url = '/api/download?' + buildQuery({ url: item.live.url, name: 'live.mp4', kind: 'video', ref: item.ref });
+            const { blob } = await fetchBinary(url);
+            entries.push({ name: `${stripExt(item.name)}.mp4`, data: new Uint8Array(await blob.arrayBuffer()) });
+            okLive += 1;
+          } else {
+            const { blob, name } = await buildImageFile(item, stillKey);
+            entries.push({ name, data: new Uint8Array(await blob.arrayBuffer()) });
+          }
         } catch (err) {
-          failures.push(`${String(i + 1).padStart(2, '0')}  ${stripExt(items[i].name)}${fmt.ext}  原因：${err.message || '转换失败'}`);
+          failures.push(`${String(i + 1).padStart(2, '0')}  ${stripExt(item.name)}${takeVideo ? '.mp4' : fmt.ext}  原因：${err.message || '转换失败'}`);
         }
-        const step = `正在转换并打包 ${i + 1} / ${items.length}（${fmt.label}）…`;
+        const step = `正在打包 ${i + 1} / ${items.length}（${modeText}）…`;
         updateToast(pending, step, 'loading', 0);
-        setBtnText(`转换并打包中 · ${i + 1} / ${items.length}`);
+        setBtnText(`打包中 · ${i + 1} / ${items.length}`);
         // 让出主线程，进度文案和按钮状态才能刷新
         await delay(0);
       }
-      if (!entries.length) throw new Error(failures[0] || '全部图片转换失败');
+      if (!entries.length) throw new Error(failures[0] || '全部内容打包失败');
       if (failures.length) {
-        const note = `以下 ${failures.length} 张图片没有转换成功（共 ${items.length} 张）：\r\n\r\n${failures.join('\r\n')}\r\n\r\n重新解析作品后再试。\r\n`;
+        const note = `以下 ${failures.length} 项没有打包成功（共 ${items.length} 项）：\r\n\r\n${failures.join('\r\n')}\r\n\r\n重新解析作品后再试。\r\n`;
         entries.push({ name: '_未下载成功清单.txt', data: enc.encode('\ufeff' + note) });
       }
       const zipBlob = buildZipBlob(entries);
-      const zipName = `${fileBase(data)}_全部图片_${fmt.label}.zip`;
+      const okCount = items.length - failures.length;
+      const zipName = isVideoMode
+        ? `${fileBase(data)}_全部_${liveTotal ? '实况MP4版' : '图片_JPG'}.zip`
+        : `${fileBase(data)}_全部图片_${fmt.label}.zip`;
       saveBlob(zipBlob, zipName);
-      updateToast(pending, `打包完成：${zipName}（${items.length - failures.length} 张 ${fmt.label}，${formatBytes(zipBlob.size)}）`, 'ok', 4400);
+      const summary = isVideoMode
+        ? `${okCount} 项（实况 MP4 ${okLive} 段 + 普通图 JPG ${okCount - okLive} 张）`
+        : `${okCount} 张 ${fmt.label}`;
+      updateToast(pending, `打包完成：${zipName}（${summary}，${formatBytes(zipBlob.size)}）`, 'ok', 4400);
     } catch (err) {
       updateToast(pending, `打包失败：${err.message || '未知错误'}`, 'err', 5200);
     } finally {
@@ -616,7 +662,13 @@
     el.lbCount.textContent = `${i + 1} / ${list.length}`;
     el.lbPrev.disabled = list.length < 2;
     el.lbNext.disabled = list.length < 2;
-    el.lbDownload.innerHTML = `<svg class="ico"><use href="#i-download"/></svg>下载这张原图（${IMG_FORMATS[getImgFormat()].label}）`;
+    // 实况图：灯箱里同时给出「下载实况视频（MP4）」按钮；下载格式选「视频」时主按钮也存 MP4（此时不重复显示第二个视频按钮）
+    const fmtKey = getImgFormat();
+    const isLive = !!(im.live && im.live.url);
+    if (el.lbVideo) el.lbVideo.hidden = !isLive || fmtKey === 'video';
+    el.lbDownload.innerHTML = isLive && fmtKey === 'video'
+      ? '<svg class="ico"><use href="#i-play"/></svg>下载实况视频（MP4）'
+      : `<svg class="ico"><use href="#i-download"/></svg>下载这张原图（${IMG_FORMATS[stillImageFormat(fmtKey)].label}）`;
     // 预加载相邻两张
     [i + 1, i - 1].forEach((k) => {
       if (list[k]) {
@@ -663,6 +715,16 @@
     const item = imageItems(data)[state.lb.index];
     downloadImageWithToast(item, el.lbDownload);
   });
+  if (el.lbVideo) {
+    el.lbVideo.addEventListener('click', () => {
+      const data = state.result;
+      if (!data) return;
+      const item = imageItems(data)[state.lb.index];
+      if (item && item.live && item.live.url) {
+        downloadWithToast({ url: item.live.url, kind: 'video', name: `${stripExt(item.name)}.mp4`, ref: item.ref }, el.lbVideo);
+      }
+    });
+  }
   el.lightbox.addEventListener('click', (e) => {
     if (e.target.closest('[data-lb-close]')) closeLightbox();
   });
@@ -790,7 +852,8 @@
         <div class="tile-shade"></div>
         <figcaption class="tile-actions">
           <button type="button" class="icon-btn" data-act="preview" data-index="${i}" title="预览" aria-label="预览第 ${i + 1} 张"><svg class="ico"><use href="#i-eye"/></svg></button>
-          <button type="button" class="icon-btn" data-act="download" data-index="${i}" title="下载原图" aria-label="下载第 ${i + 1} 张原图"><svg class="ico"><use href="#i-download"/></svg></button>
+          ${im.live ? `<button type="button" class="icon-btn video-btn" data-act="video" data-index="${i}" title="下载实况视频 (MP4)" aria-label="下载第 ${i + 1} 张的实况视频"><svg class="ico"><use href="#i-play"/></svg></button>` : ''}
+          <button type="button" class="icon-btn" data-act="download" data-index="${i}" title="${im.live ? '下载这张图（按所选下载格式）' : '下载原图'}" aria-label="下载第 ${i + 1} 张原图"><svg class="ico"><use href="#i-download"/></svg></button>
         </figcaption>
         <div class="tile-broken"><svg class="ico"><use href="#i-alert"/></svg><span>原图加载失败，点一下重试</span></div>
       </figure>`;
@@ -812,13 +875,14 @@
       </div>`;
   }
 
-  /** 图片格式切换控件（结果卡片与主页作品共用） */
+  /** 下载格式切换控件（结果卡片与主页作品共用）：JPG / PNG 存图片，视频存实况图 MP4 */
   function fmtSwitchHtml() {
     const fmtKey = getImgFormat();
-    return `<div class="fmt-switch" role="radiogroup" aria-label="图片下载格式" title="下载的图片统一为所选格式；平台返回的 WebP 等会自动转换">
-        <span class="fmt-label">图片格式</span>
+    return `<div class="fmt-switch" role="radiogroup" aria-label="下载格式" title="JPG / PNG：保存图片（WebP 自动转换）；视频：实况图保存为 MP4，普通图片仍按 JPG">
+        <span class="fmt-label">下载格式</span>
         <button type="button" role="radio" class="fmt-opt ${fmtKey === 'jpg' ? 'on' : ''}" aria-checked="${fmtKey === 'jpg'}" data-fmt="jpg" title="JPG：体积小、兼容性最好">JPG</button>
         <button type="button" role="radio" class="fmt-opt ${fmtKey === 'png' ? 'on' : ''}" aria-checked="${fmtKey === 'png'}" data-fmt="png" title="PNG：无损画质，透明区域保留，体积更大">PNG</button>
+        <button type="button" role="radio" class="fmt-opt ${fmtKey === 'video' ? 'on' : ''}" aria-checked="${fmtKey === 'video'}" data-fmt="video" title="视频：实况图保存为 MP4 视频；普通图片仍按 JPG">视频</button>
       </div>`;
   }
 
@@ -883,7 +947,7 @@
     } else {
       const fmtKey = getImgFormat();
       actionsHtml = fmtSwitchHtml() + actionsHtml;
-      actionsHtml += `<button type="button" class="btn primary" data-global="zip-images" data-count="${imgs.length}"><svg class="ico"><use href="#i-zip"/></svg><span data-zip-label>打包下载 · ${imgs.length} 张 ${fmtKey.toUpperCase()}</span></button>`;
+      actionsHtml += `<button type="button" class="btn primary" data-global="zip-images" data-count="${imgs.length}" data-live="${lives.length}"><svg class="ico"><use href="#i-zip"/></svg><span data-zip-label>${esc(zipButtonLabel(fmtKey, imgs.length, lives.length))}</span></button>`;
       if (lives.length) {
         actionsHtml += `<button type="button" class="btn soft" data-global="zip-live"><svg class="ico"><use href="#i-download"/></svg>实况视频 (${lives.length})</button>`;
       }
@@ -991,7 +1055,7 @@
     } else {
       actions =
         `<button type="button" class="btn soft sm grow" data-act="work-open" data-index="${i}"><svg class="ico"><use href="#i-eye"/></svg>查看原图 · ${(w.images || []).length}</button>` +
-        `<button type="button" class="btn ghost sm icon-only" data-act="work-zip" data-index="${i}" title="直接打包下载这组原图（按所选格式）" aria-label="打包下载第 ${i + 1} 个作品的原图"><svg class="ico"><use href="#i-zip"/></svg></button>`;
+        `<button type="button" class="btn ghost sm icon-only" data-act="work-zip" data-index="${i}" title="直接打包下载这组图片（按所选下载格式；视频模式实况存 MP4）" aria-label="打包下载第 ${i + 1} 个作品的原图"><svg class="ico"><use href="#i-zip"/></svg></button>`;
     }
 
     return `
@@ -1032,7 +1096,7 @@
 
     const noteText = home.domFallback
       ? '这个主页没有直接返回作品详情接口，列表是从页面卡片里读的（封面 / 标题 / 点赞 / 置顶）。点开图文作品时会再解析它的原图列表；视频作品会解析后再下载。'
-      : '视频卡片可直接下载 MP4；图文卡片点「查看原图」进入详情，按所选格式（JPG / PNG）下载或打包原图；右侧 ZIP 按钮可直接打包这组原图。';
+      : '视频卡片可直接下载 MP4；图文卡片点「查看原图」进入详情，按所选下载格式保存或打包：JPG / PNG 存图片，「视频」把实况图存成 MP4（普通图片仍按 JPG）；实况图在格子上点 ▶ 也能单独下视频，右侧 ZIP 按钮可直接打包这组图。';
 
     el.stage.innerHTML = `
       <article class="panel result home">
@@ -1439,6 +1503,14 @@
         openLightbox(Number(btn.dataset.index));
         return;
       }
+      if (act === 'video') {
+        // 格子上实况图的 ▶ 按钮：不管当前下载格式是什么，都直接保存实况视频 MP4
+        const item = imageItems(data)[Number(btn.dataset.index)];
+        if (item && item.live && item.live.url) {
+          downloadWithToast({ url: item.live.url, kind: 'video', name: `${stripExt(item.name)}.mp4`, ref: item.ref }, btn);
+        }
+        return;
+      }
       if (act === 'download') {
         downloadImageWithToast(imageItems(data)[Number(btn.dataset.index)], btn);
         return;
@@ -1448,7 +1520,8 @@
         return;
       }
       if (act === 'live-cover') {
-        downloadImageWithToast(imageItems(data)[Number(btn.dataset.index)], btn);
+        // 「封面原图」永远保存封面图片（视频模式下也按 JPG 存图，不会误下成视频）
+        downloadImageWithToast(imageItems(data)[Number(btn.dataset.index)], btn, { imageOnly: true });
         return;
       }
       if (g === 'copy') {
@@ -1796,7 +1869,7 @@
   const demoParam = params.get('demo');
   const urlParam = (params.get('url') || '').trim();
   const fmtParam = (params.get('fmt') || '').trim().toLowerCase();
-  if (fmtParam === 'png' || fmtParam === 'jpg') setImgFormat(fmtParam);
+  if (fmtParam === 'png' || fmtParam === 'jpg' || fmtParam === 'video') setImgFormat(fmtParam);
   if (demoParam && demoNames.includes(demoParam)) {
     runParse({ demo: demoParam });
     history.replaceState(null, '', location.pathname);

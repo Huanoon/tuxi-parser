@@ -104,7 +104,7 @@
       <article class="help-card">
         <span class="help-num">03</span>
         <h3>下载保存</h3>
-        <p>先选「图片格式」：JPG 体积小、PNG 无损，平台返回的 WebP 会自动转成你选的格式。点图片可放大预览，键盘 ← → 翻页；单张下载，或按「打包下载」存成 ZIP。</p>
+        <p>先选「下载格式」：JPG 体积小、PNG 无损（平台返回的 WebP 自动转换）；<strong>「视频」</strong>则把实况图存成 MP4，普通图片仍按 JPG。实况图在格子上点 ▶ 可直接下视频，灯箱里也有「下载实况视频」；点图片放大预览、← → 翻页，单张下载或按「打包下载」存 ZIP。</p>
       </article>
     </div>
     <div class="notice">
@@ -162,6 +162,7 @@
   <button type="button" class="lb-nav lb-next" id="lbNext" aria-label="下一张"><svg class="ico"><use href="#i-right"/></svg></button>
   <div class="lb-bar">
     <span class="lb-count" id="lbCount">1 / 1</span>
+    <button type="button" class="btn ghost sm lb-video-btn" id="lbVideo" hidden><svg class="ico"><use href="#i-play"/></svg>下载实况视频（MP4）</button>
     <button type="button" class="btn primary sm" id="lbDownload"><svg class="ico"><use href="#i-download"/></svg>下载这张原图</button>
   </div>
 </div>

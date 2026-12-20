@@ -27,7 +27,13 @@
     cookieBtn: $('#cookieBtn'),
     cookieDot: $('#cookieDot'),
     cookieBtnText: $('#cookieBtnText'),
+    douyinCookieBtn: $('#douyinCookieBtn'),
+    douyinDot: $('#douyinDot'),
+    douyinCookieBtnText: $('#douyinCookieBtnText'),
     cookieModal: $('#cookieModal'),
+    cookieTitle: $('#cookieTitle'),
+    cookieDesc: $('#cookieDesc'),
+    cookieSteps: $('#cookieSteps'),
     cookieInput: $('#cookieInput'),
     cookieStatus: $('#cookieStatus'),
     cookieError: $('#cookieError'),
@@ -50,7 +56,8 @@
     moreBusy: false,
     zipBusy: false,
     stepTimers: [],
-    cookie: null,
+    cookies: { xhs: null, douyin: null },
+    cookieMode: 'xhs',
     lb: { open: false, index: 0 },
   };
 
@@ -817,11 +824,16 @@
     const query = state.query || {};
     const canRetry = !!(query.demo || query.input);
     const isXhs = e.platform === 'xhs' || /xiaohongshu|xhslink/i.test(`${query.input || ''} ${query.demo || ''}`);
-    const cookieReady = !!(state.cookie && state.cookie.configured);
-    const cookieBtnHtml = isXhs
-      ? `<button type="button" class="btn ${e.code === 'BLOCKED' ? 'primary' : 'soft'}" data-global="open-cookie"><svg class="ico"><use href="#i-lock"/></svg><span>${cookieReady ? '更换小红书 Cookie' : '配置小红书 Cookie'}</span></button>`
+    const isDouyin = !isXhs && (e.platform === 'douyin' || /douyin|iesdouyin/i.test(`${query.input || ''} ${query.demo || ''}`));
+    // 小红书出错一般都给 Cookie 入口；抖音在需要验证、不可访问或解析主页时给
+    const showDouyinCookie = isDouyin && (e.code === 'BLOCKED' || e.code === 'UNAVAILABLE' || /\/user\//i.test(query.input || ''));
+    const cookieMode = isXhs ? 'xhs' : showDouyinCookie ? 'douyin' : '';
+    const cookieReady = !!(cookieMode && state.cookies[cookieMode] && state.cookies[cookieMode].configured);
+    const cookieName = cookieMode === 'douyin' ? '抖音' : '小红书';
+    const cookieBtnHtml = cookieMode
+      ? `<button type="button" class="btn ${e.code === 'BLOCKED' ? 'primary' : 'soft'}" data-global="open-cookie" data-mode="${cookieMode}"><svg class="ico"><use href="#i-lock"/></svg><span>${cookieReady ? '更换' : '配置'}${cookieName} Cookie</span></button>`
       : '';
-    const retryClass = isXhs && e.code === 'BLOCKED' ? 'ghost' : 'primary';
+    const retryClass = cookieMode && e.code === 'BLOCKED' ? 'ghost' : 'primary';
     el.stage.innerHTML = `
       <section class="panel error-panel" data-kind="${kind}" role="alert">
         <div class="err-icon"><svg class="ico"><use href="#i-alert"/></svg></div>
@@ -1025,8 +1037,8 @@
 
   function workBadge(w) {
     const ready = w.detailReady !== false;
-    if (w.type === 'video') return ready && w.video && w.video.duration ? '视频' : '视频';
-    if (!ready) return '图文';
+    if (w.type === 'video') return '视频';
+    if (!ready) return w.platform === 'xhs' ? '笔记' : '图文';
     const n = (w.images || []).length;
     return w.liveCount ? `图文 · ${n} 张 · 实况 ${w.liveCount}` : `图文 · ${n} 张`;
   }
@@ -1077,7 +1089,10 @@
     if (!home) return;
     const p = home.profile || {};
     const works = home.works || [];
-    const initial = esc((p.nickname || '抖').trim().slice(0, 1) || '抖');
+    const isXhs = home.platform === 'xhs';
+    const plat = isXhs ? '小红书' : '抖音';
+    const noun = isXhs ? '笔记' : '作品';
+    const initial = esc((p.nickname || plat[0]).trim().slice(0, 1) || plat[0]);
     const avatarHtml = p.avatar
       ? `<img class="avatar avatar-lg" src="${esc(assetSrc(p.avatar, home.pageUrl))}" alt="" data-fallback="avatar" data-initial="${initial}">`
       : `<span class="avatar-fallback avatar-lg">${initial}</span>`;
@@ -1086,7 +1101,8 @@
     const stat = (label, val) =>
       typeof val === 'number' && isFinite(val) ? `<span class="stat"><b>${esc(fmtCount(val))}</b>${label}</span>` : '';
     const metaBits = [];
-    if (p.handle) metaBits.push(`抖音号 ${esc(p.handle)}`);
+    if (p.handle) metaBits.push(`${isXhs ? '小红书号' : '抖音号'} ${esc(p.handle)}`);
+    if (p.ipLocation) metaBits.push(`IP 属地 ${esc(p.ipLocation)}`);
     if (home.demo) metaBits.push('内置示例数据');
     const metaHtml = metaBits.map((b, i) => `${i ? '<span class="sep">·</span>' : ''}<span>${b}</span>`).join('');
 
@@ -1095,25 +1111,31 @@
       .map((w) => ({ url: w.video.url, kind: 'video', name: `${fileBase(w)}.mp4`, ref: w.pageUrl }));
 
     const noteText = home.domFallback
-      ? '这个主页没有直接返回作品详情接口，列表是从页面卡片里读的（封面 / 标题 / 点赞 / 置顶）。点开图文作品时会再解析它的原图列表；视频作品会解析后再下载。'
-      : '视频卡片可直接下载 MP4；图文卡片点「查看原图」进入详情，按所选下载格式保存或打包：JPG / PNG 存图片，「视频」把实况图存成 MP4（普通图片仍按 JPG）；实况图在格子上点 ▶ 也能单独下视频，右侧 ZIP 按钮可直接打包这组图。';
+      ? `这个${plat}主页没有直接返回${noun}详情接口，列表是从页面卡片里读的（封面 / 标题 / 点赞${isXhs ? '' : ' / 置顶'}）。点开${isXhs ? '笔记' : '图文作品'}时会再解析它的${isXhs ? '图片 / 视频' : '原图列表'}；视频${noun}会解析后再下载。`
+      : isXhs
+        ? '点笔记卡片的「解析原图 / 解析并下载视频」会打开该笔记详情（带你的小红书登录态解析）：图片按所选下载格式保存或打包，视频可直接下载 MP4；实况图在详情里选「视频」可存成 MP4。'
+        : '视频卡片可直接下载 MP4；图文卡片点「查看原图」进入详情，按所选下载格式保存或打包：JPG / PNG 存图片，「视频」把实况图存成 MP4（普通图片仍按 JPG）；实况图在格子上点 ▶ 也能单独下视频，右侧 ZIP 按钮可直接打包这组图。';
+
+    const moreHint = isXhs
+      ? '小红书对未登录访问较敏感，点一下会带上你的小红书 Cookie 再试一次'
+      : '未登录通常只给第一页（页面提示「登录后查看更多作品」），可在右上角配置「抖音 Cookie」登录后再点';
 
     el.stage.innerHTML = `
       <article class="panel result home">
         <header class="home-head">
           <div class="avatar-wrap">${avatarHtml}</div>
           <div class="home-meta">
-            <div class="author-line"><h2 class="nick" title="${esc(p.nickname || '')}">${esc(p.nickname || '抖音用户')}</h2><span class="badge douyin">抖音主页</span>${verifyHtml}</div>
+            <div class="author-line"><h2 class="nick" title="${esc(p.nickname || '')}">${esc(p.nickname || `${plat}用户`)}</h2>${isXhs ? '<span class="badge xhs">小红书主页</span>' : '<span class="badge douyin">抖音主页</span>'}${verifyHtml}</div>
             <div class="meta-line">${metaHtml}</div>
             ${p.signature ? `<p class="home-sign">${esc(p.signature)}</p>` : ''}
           </div>
         </header>
         <div class="stats home-stats">
-          ${stat('作品', p.awemeCount)}${stat('粉丝', p.followerCount)}${stat('获赞', p.totalFavorited)}${stat('关注', p.followingCount)}
+          ${stat(isXhs ? '笔记' : '作品', p.awemeCount)}${stat('粉丝', p.followerCount)}${stat(isXhs ? '获赞与收藏' : '获赞', p.totalFavorited)}${stat('关注', p.followingCount)}
           <span class="stat stat-soft"><b>${works.length}</b>本次读取</span>
         </div>
         <div class="home-bar">
-          <div class="media-head" style="margin:0"><h3>主页作品 <span class="count">${works.length} 个 · 按主页顺序</span></h3></div>
+          <div class="media-head" style="margin:0"><h3>主页${noun} <span class="count">${works.length} ${isXhs ? '篇' : '个'} · 按主页顺序</span></h3></div>
           <div class="res-actions">
             ${fmtSwitchHtml()}
             ${videoItems.length ? `<button type="button" class="btn primary" data-global="zip-home-videos"><svg class="ico"><use href="#i-zip"/></svg>打包下载本页视频 (${videoItems.length})</button>` : ''}
@@ -1123,8 +1145,8 @@
         <div class="work-grid">${works.map((w, i) => workCardHtml(w, i, home)).join('')}</div>
         <div class="home-more">
           ${home.hasMore
-            ? `<button type="button" class="btn ghost" data-global="home-more"><svg class="ico"><use href="#i-refresh"/></svg>加载更多作品</button><span>抖音对未登录访问通常只给第一页（页面提示「登录后查看更多作品」），点一下会再试</span>`
-            : `<span>已显示 ${works.length} 个作品${home.domFallback ? '（页面卡片里能读到的全部）' : ''}</span>`}
+            ? `<button type="button" class="btn ghost" data-global="home-more"><svg class="ico"><use href="#i-refresh"/></svg>加载更多${noun}</button><span>${esc(moreHint)}</span>`
+            : `<span>已显示 ${works.length} 个${noun}${home.domFallback ? '（页面卡片里能读到的全部）' : ''}</span>`}
         </div>
         <footer class="res-foot">
           <span>解析于 ${esc(fmtClock(home.fetchedAt))}</span>
@@ -1164,19 +1186,26 @@
     const home = state.home;
     if (!home || !home.hasMore || state.moreBusy) return;
     state.moreBusy = true;
+    const isXhsHome = home.platform === 'xhs';
+    const noun = isXhsHome ? '笔记' : '作品';
     const orig = btn ? btn.innerHTML : '';
     if (btn) {
       btn.disabled = true;
-      btn.innerHTML = '<span class="spinner"></span><span>正在读取更多作品…</span>';
+      btn.innerHTML = `<span class="spinner"></span><span>正在读取更多${noun}…</span>`;
     }
-    const pending = toast('正在读取下一页作品（会打开一次无头浏览器，约 10 秒）…', 'loading', 0);
+    const pending = toast(`正在读取下一页${noun}（会打开一次无头浏览器，约 10 秒）…`, 'loading', 0);
     try {
       let res;
       try {
         res = await fetch('/api/user-more', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ secUid: home.secUid, cursor: home.cursor }),
+          body: JSON.stringify({
+            platform: home.platform || 'douyin',
+            secUid: home.secUid || home.userId || '',
+            userId: home.userId || home.secUid || '',
+            cursor: home.cursor,
+          }),
         });
       } catch {
         throw new Error('连接本地服务失败');
@@ -1201,13 +1230,16 @@
         const y = window.scrollY;
         renderHomepage();
         window.scrollTo(0, y);
-        updateToast(pending, `又加载了 ${fresh.length} 个作品（现在共 ${home.works.length} 个）`, 'ok', 3600);
+        updateToast(pending, `又加载了 ${fresh.length} 篇${noun}（现在共 ${home.works.length} 篇）`, 'ok', 3600);
       } else {
         home.hasMore = false;
         const y = window.scrollY;
         renderHomepage();
         window.scrollTo(0, y);
-        updateToast(pending, `抖音要求登录后才能查看更多作品（页面提示「登录后查看更多作品」），当前已是最新 ${home.works.length} 个`, 'info', 5200);
+        const msg = isXhsHome
+          ? `小红书这次没有返回更多笔记（可能需要登录 / 风控，或已经到底了）；当前已是最新 ${home.works.length} 篇`
+          : `抖音要求登录后才能查看更多作品（页面提示「登录后查看更多作品」），右上角配置「抖音 Cookie」后再点；当前已是最新 ${home.works.length} 个`;
+        updateToast(pending, msg, 'info', 5200);
       }
     } catch (err) {
       updateToast(pending, `加载更多失败：${err.message || '未知错误'}`, 'err', 4600);
@@ -1444,7 +1476,7 @@
         return;
       }
       if (g === 'open-cookie') {
-        openCookieModal();
+        openCookieModal(btn.dataset.mode || 'xhs');
         return;
       }
       if (g === 'back-home') {
@@ -1686,57 +1718,122 @@
   });
 
   /* ------------------------------------------------------------------ */
-  /* 小红书 Cookie（登录态）设置                                           */
+  /* 登录 Cookie 设置（小红书 / 抖音）：都用本机账号的 Cookie 去读主页与作品    */
   /* ------------------------------------------------------------------ */
 
-  function isXhsQuery(query) {
+  const COOKIE_PLATFORMS = {
+    xhs: {
+      name: '小红书',
+      title: '小红书 Cookie（登录态）',
+      file: '~/.tuxi-data/xhs-cookie.txt',
+      env: 'XHS_COOKIE',
+      api: '/api/xhs-cookie',
+      statusApi: '/api/xhs-status',
+      host: 'xiaohongshu.com',
+      placeholder: 'web_session=04…; a1=19…; webId=…; gid=…\n（也可以直接粘贴整段 Copy as cURL (bash) 的内容）',
+      desc: '小红书网页版对未登录请求经常要求登录或人机验证，看主页和更多笔记也会被拦。把你浏览器里<strong>已登录小红书</strong>的 Cookie 贴进来，解析时（包括小红书主页作品）会带上它再请求，成功率会高很多。Cookie 只写进这台机器的用户目录 <code>~/.tuxi-data/xhs-cookie.txt</code>（不在网页项目文件夹里，发布代码不会带上它），只会在请求 <code>xiaohongshu.com</code> 时作为请求头发送，不会上传到别处，也不会写进日志。Cookie 相当于登录凭证，别把这个文件或内容发给别人。',
+      steps: [
+        '用 Chrome 或 Edge 打开 <code>xiaohongshu.com</code> 并登录自己的账号；',
+        '按 <kbd>F12</kbd> 打开开发者工具，切到 <b>Network（网络）</b> 面板，刷新页面；',
+        '点列表里第一条 <code>explore</code> 或 <code>homefeed</code> 请求（类型是 <code>document</code>，不是 <code>xhr</code> 的 <code>ds</code> 接口）；',
+        '<b>最简单</b>：在左侧该请求上点<b>右键 → Copy（复制）→ Copy as cURL (bash)</b>，把整段原样粘到下面，保存时会自动抽出 Cookie；',
+        '或者手动：右侧 <b>Headers（标头）</b> 往下滚到 <b>Request Headers（请求标头）</b>，找小写的 <code>cookie:</code> 那一行，复制它的值。<b>不要复制上面的 General / Response Headers（响应标头）</b>——那里面的 <code>access-control-allow-origin</code>、<code>content-length</code> 之类不是 Cookie。',
+      ],
+    },
+    douyin: {
+      name: '抖音',
+      title: '抖音 Cookie（登录态）',
+      file: '~/.tuxi-data/douyin-cookie.txt',
+      env: 'DOUYIN_COOKIE',
+      api: '/api/douyin-cookie',
+      statusApi: '/api/douyin-status',
+      host: 'douyin.com',
+      placeholder: 'sessionid=xxxx; ttwid=xxxx; passport_csrf_token=xxxx; …\n（也可以直接粘贴整段 Copy as cURL (bash) 的内容）',
+      desc: '抖音对未登录访问经常只给第一页作品、甚至弹验证码。把你浏览器里<strong>已登录抖音</strong>的 Cookie 贴进来，主页作品解析、加载更多和单作品解析都会带上你的登录态（只读，不会替你发作品或操作账号）。Cookie 只写进这台机器的用户目录 <code>~/.tuxi-data/douyin-cookie.txt</code>（不在网页项目文件夹里，发布代码不会带上它），只会在请求 <code>douyin.com</code> 时作为请求头发送，不会上传到别处，也不会写进日志。Cookie 相当于登录凭证，别把这个文件或内容发给别人。',
+      steps: [
+        '用 Chrome 或 Edge 打开 <code>douyin.com</code> 并登录自己的账号；',
+        '按 <kbd>F12</kbd> 打开开发者工具，切到 <b>Network（网络）</b> 面板，刷新页面；',
+        '点列表里第一条类型是 <code>document</code> 的请求（比如 <code>www.douyin.com/</code> 或某个 <code>/user/…</code> 主页）；',
+        '<b>最简单</b>：在该请求上点<b>右键 → Copy（复制）→ Copy as cURL (bash)</b>，把整段原样粘到下面，保存时会自动抽出 Cookie；',
+        '或者手动：右侧 <b>Headers（标头）</b> → <b>Request Headers（请求标头）</b>，找小写的 <code>cookie:</code> 那一行复制（通常含 <code>sessionid</code>、<code>ttwid</code>、<code>passport_csrf_token</code>）。<b>不要复制 Response Headers（响应标头）</b>。',
+      ],
+    },
+  };
+
+  function isPlatformQuery(query, mode) {
     if (!query) return false;
-    if (query.demo) return query.demo === 'xhs' || /^err:/.test(query.demo);
-    return /xiaohongshu|xhslink/i.test(query.input || '');
+    if (query.demo) return query.demo === mode || (mode === 'douyin' && query.demo === 'home') || /^err:/.test(query.demo);
+    return mode === 'xhs' ? /xiaohongshu|xhslink/i.test(query.input || '') : /douyin|iesdouyin/i.test(query.input || '');
+  }
+  function isXhsQuery(query) {
+    return isPlatformQuery(query, 'xhs');
   }
 
-  function applyCookieStatus(st) {
-    state.cookie = st || { configured: false };
-    const on = !!state.cookie.configured;
-    const pairs = Number(state.cookie.pairs) || 0;
-    if (el.cookieBtnText) el.cookieBtnText.textContent = on ? `小红书 Cookie：已配置（${pairs} 项）` : '小红书 Cookie：未配置';
-    if (el.cookieDot) el.cookieDot.classList.toggle('off', !on);
-    if (el.cookieBtn) {
-      el.cookieBtn.title = on
-        ? `来源：${state.cookie.source === 'env' ? '环境变量 XHS_COOKIE' : '本机 ~/.tuxi-data/xhs-cookie.txt'}，仅保存在本机`
-        : '点此配置小红书登录态 Cookie（可选，仅保存在本机）';
-    }
+  function cookieEls(mode) {
+    return mode === 'douyin'
+      ? { btn: el.douyinCookieBtn, dot: el.douyinDot, text: el.douyinCookieBtnText }
+      : { btn: el.cookieBtn, dot: el.cookieDot, text: el.cookieBtnText };
+  }
+
+  function renderCookieModalStatus(cur) {
+    const mode = state.cookieMode || 'xhs';
+    const meta = COOKIE_PLATFORMS[mode];
+    if (!meta) return;
+    const on = !!(cur && cur.configured);
     if (el.cookieStatus) {
       if (on) {
-        const src = state.cookie.source === 'env' ? '环境变量 XHS_COOKIE' : '本机 ~/.tuxi-data/xhs-cookie.txt';
-        const kb = Math.max(1, Math.round((state.cookie.length || 0) / 102.4) / 10);
-        el.cookieStatus.textContent = `当前状态：已保存 ${pairs} 项 Cookie（${src}，约 ${kb} KB）`;
+        const src = cur.source === 'env' ? `环境变量 ${meta.env}` : `本机 ${meta.file}`;
+        const kb = Math.max(1, Math.round((cur.length || 0) / 102.4) / 10);
+        el.cookieStatus.textContent = `当前状态：已保存 ${cur.pairs} 项 Cookie（${src}，约 ${kb} KB）`;
       } else {
         el.cookieStatus.textContent = '当前状态：未配置';
       }
       el.cookieStatus.classList.toggle('on', on);
     }
     if (el.cookieClearBtn) {
-      const fromEnv = on && state.cookie.source === 'env';
+      const fromEnv = on && cur.source === 'env';
       el.cookieClearBtn.disabled = !on || fromEnv;
-      el.cookieClearBtn.title = fromEnv ? '当前来自环境变量 XHS_COOKIE，需移除该环境变量后重启服务' : '';
+      el.cookieClearBtn.title = fromEnv ? `当前来自环境变量 ${meta.env}，需移除该环境变量后重启服务` : '';
     }
-    // 错误面板里的小红书按钮文案随状态更新
-    const cookieActionBtn = $('.error-panel [data-global="open-cookie"]', el.stage);
+  }
+
+  function applyCookieStatus(st, mode = 'xhs') {
+    const meta = COOKIE_PLATFORMS[mode];
+    if (!meta) return;
+    state.cookies[mode] = st || { configured: false };
+    const cur = state.cookies[mode];
+    const on = !!cur.configured;
+    const pairs = Number(cur.pairs) || 0;
+    const dom = cookieEls(mode);
+    if (dom.text) dom.text.textContent = on ? `${meta.name} Cookie：已配置（${pairs} 项）` : `${meta.name} Cookie：未配置`;
+    if (dom.dot) dom.dot.classList.toggle('off', !on);
+    if (dom.btn) {
+      dom.btn.title = on
+        ? `来源：${cur.source === 'env' ? '环境变量 ' + meta.env : '本机 ' + meta.file}，仅保存在本机`
+        : `点此配置${meta.name}登录态 Cookie（可选，仅保存在本机）`;
+    }
+    // 错误面板里对应平台的按钮文案随状态更新
+    const cookieActionBtn = $(`.error-panel [data-global="open-cookie"][data-mode="${mode}"]`, el.stage);
     if (cookieActionBtn) {
       const label = cookieActionBtn.querySelector('span');
-      if (label) label.textContent = on ? '更换小红书 Cookie' : '配置小红书 Cookie';
+      if (label) label.textContent = on ? `更换${meta.name} Cookie` : `配置${meta.name} Cookie`;
+    }
+    if (state.cookieMode === mode) renderCookieModalStatus(cur);
+  }
+
+  async function refreshOneCookieStatus(mode) {
+    const meta = COOKIE_PLATFORMS[mode];
+    try {
+      const res = await fetch(meta.statusApi);
+      const json = await res.json();
+      if (json && json.ok) applyCookieStatus(json, mode);
+    } catch {
+      /* 本地服务没起来时保持默认“未配置” */
     }
   }
 
   async function refreshCookieStatus() {
-    try {
-      const res = await fetch('/api/xhs-status');
-      const json = await res.json();
-      if (json && json.ok) applyCookieStatus(json);
-    } catch {
-      /* 本地服务没起来时保持默认“未配置” */
-    }
+    await Promise.all([refreshOneCookieStatus('xhs'), refreshOneCookieStatus('douyin')]);
   }
 
   /** 在弹层里就地显示保存失败原因（比一闪而过的 toast 更容易看清） */
@@ -1756,15 +1853,28 @@
     box.innerHTML = `<strong>${esc(title)}</strong>${esc(lines.join(' '))}`;
   }
 
-  function openCookieModal() {
+  function fillCookieModal(mode) {
+    const meta = COOKIE_PLATFORMS[mode];
+    if (!meta || !el.cookieModal) return;
+    if (el.cookieTitle) el.cookieTitle.textContent = meta.title;
+    if (el.cookieDesc) el.cookieDesc.innerHTML = meta.desc;
+    if (el.cookieSteps) el.cookieSteps.innerHTML = meta.steps.map((s) => `<li>${s}</li>`).join('');
+    if (el.cookieInput) el.cookieInput.placeholder = meta.placeholder;
+  }
+
+  function openCookieModal(mode = 'xhs') {
+    if (!COOKIE_PLATFORMS[mode]) mode = 'xhs';
+    state.cookieMode = mode;
     const query = state.query || {};
-    const retryAfterSave = !!(state.error && state.query && isXhsQuery(query));
+    const retryAfterSave = !!(state.error && state.query && isPlatformQuery(query, mode));
     el.cookieModal.hidden = false;
     document.body.classList.add('modal-open');
+    fillCookieModal(mode);
     if (el.cookieSaveText) el.cookieSaveText.textContent = retryAfterSave ? '保存并重试' : '保存';
     if (el.cookieInput) el.cookieInput.value = '';
     setCookieError(null);
-    refreshCookieStatus();
+    renderCookieModalStatus(state.cookies[mode] || { configured: false });
+    refreshOneCookieStatus(mode);
     setTimeout(() => {
       if (el.cookieInput) el.cookieInput.focus({ preventScroll: true });
     }, 30);
@@ -1775,8 +1885,18 @@
     document.body.classList.remove('modal-open');
   }
 
+  function openCookieModalFromEvent(e) {
+    const btn = e.currentTarget;
+    const mode = btn && btn.dataset && btn.dataset.mode ? btn.dataset.mode : 'xhs';
+    openCookieModal(mode);
+  }
   if (el.cookieBtn) {
-    el.cookieBtn.addEventListener('click', openCookieModal);
+    el.cookieBtn.dataset.mode = 'xhs';
+    el.cookieBtn.addEventListener('click', openCookieModalFromEvent);
+  }
+  if (el.douyinCookieBtn) {
+    el.douyinCookieBtn.dataset.mode = 'douyin';
+    el.douyinCookieBtn.addEventListener('click', openCookieModalFromEvent);
   }
   if (el.cookieModal) {
     el.cookieModal.addEventListener('click', (e) => {
@@ -1804,8 +1924,10 @@
       }
       el.cookieSaveBtn.disabled = true;
       setCookieError(null);
+      const mode = state.cookieMode || 'xhs';
+      const meta = COOKIE_PLATFORMS[mode];
       try {
-        const res = await fetch('/api/xhs-cookie', {
+        const res = await fetch(meta.api, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ cookie }),
@@ -1818,11 +1940,11 @@
           return;
         }
         setCookieError(null);
-        applyCookieStatus(json);
+        applyCookieStatus(json, mode);
         el.cookieInput.value = '';
         closeCookieModal();
         const converted = json.converted ? '（已自动从粘贴的整段内容里提取 Cookie）' : '';
-        toast(`小红书 Cookie 已保存到本机（${json.pairs} 项）${converted}，仅用于请求 xiaohongshu.com`, 'ok', 4200);
+        toast(`${meta.name} Cookie 已保存到本机（${json.pairs} 项）${converted}，仅用于请求 ${meta.host}`, 'ok', 4200);
         if (state.query && state.error) runParse(state.query);
       } catch {
         setCookieError({ title: '保存失败', message: '本地服务没有响应', hint: '双击项目文件夹里的「启动图析.bat」启动服务后再保存（或在本目录运行 node server.js）。' });
@@ -1836,12 +1958,14 @@
   if (el.cookieClearBtn) {
     el.cookieClearBtn.addEventListener('click', async () => {
       el.cookieClearBtn.disabled = true;
+      const mode = state.cookieMode || 'xhs';
+      const meta = COOKIE_PLATFORMS[mode];
       try {
-        const res = await fetch('/api/xhs-cookie', { method: 'DELETE' });
+        const res = await fetch(meta.api, { method: 'DELETE' });
         const json = await res.json().catch(() => null);
         if (json && json.ok) {
-          applyCookieStatus(json);
-          toast('已清除本机保存的小红书 Cookie', 'ok', 2600);
+          applyCookieStatus(json, mode);
+          toast(`已清除本机保存的${meta.name} Cookie`, 'ok', 2600);
         } else {
           toast('清除失败', 'err', 2600);
         }

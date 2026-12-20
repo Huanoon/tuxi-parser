@@ -19,11 +19,13 @@ const { Readable } = require('stream');
 const { AppError, titleOf } = require('./lib/errors');
 const { parseWork } = require('./lib/parse');
 const { parseUserMore } = require('./lib/douyin-user');
+const { parseXhsUserMore } = require('./lib/xhs-user');
 const { getDemo } = require('./lib/demo');
 const { isAllowedAssetUrl, hostAllowed, streamRemote, fetchBuffer } = require('./lib/http');
 const { buildZip } = require('./lib/zip');
 const { safeFilename, extFromMime, replaceExt, cleanText } = require('./lib/text');
 const { getXhsCookieStatus, saveXhsCookie, clearXhsCookie, normalizeCookieInput } = require('./lib/xhs-auth');
+const { getDouyinCookieStatus, saveDouyinCookie, clearDouyinCookie } = require('./lib/douyin-auth');
 
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const PREFERRED_PORT = Number(process.env.PORT) || 8787;
@@ -288,7 +290,7 @@ async function handleParse(req, res) {
 
   const input = String((body && body.input) || '');
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 28000);
+  const timer = setTimeout(() => ctrl.abort(), 50000);
   const started = Date.now();
   try {
     const data = await parseWork(input, ctrl.signal);
@@ -565,14 +567,29 @@ async function handleZip(req, res) {
 
 async function handleUserMore(req, res) {
   const body = await readJsonBody(req, 64 * 1024);
-  const secUid = String((body && body.secUid) || '');
+  const platform = String((body && body.platform) || 'douyin').toLowerCase() === 'xhs' ? 'xhs' : 'douyin';
   const cursor = String((body && body.cursor) || '');
-  if (!/^MS4wLjABAAAA[\w-]{10,}$/.test(secUid) || !cursor) {
-    throw new AppError('BAD_REQUEST', '缺少 sec_uid 或 cursor 参数', { hint: '从主页解析结果里带上来的参数不完整，重新解析一次主页再点加载更多。' });
+  if (!cursor) {
+    throw new AppError('BAD_REQUEST', '缺少 cursor 参数', { hint: '从主页解析结果里带上来的参数不完整，重新解析一次主页再点加载更多。' });
   }
   const started = Date.now();
+
+  if (platform === 'xhs') {
+    const userId = String((body && (body.userId || body.secUid)) || '').toLowerCase();
+    if (!/^[0-9a-f]{24}$/.test(userId)) {
+      throw new AppError('BAD_REQUEST', '缺少小红书 user_id 参数', { hint: '重新解析一次小红书主页再点加载更多。' });
+    }
+    const data = await parseXhsUserMore(userId, cursor, {});
+    console.log(`[user-more] xhs ${userId.slice(0, 8)}… cursor=${cursor} → ${data.works.length} 篇笔记, hasMore=${data.hasMore}${data.exhausted ? ' (未触发下一页)' : ''} ${Date.now() - started}ms`);
+    return sendJson(res, 200, { ok: true, data });
+  }
+
+  const secUid = String((body && body.secUid) || '');
+  if (!/^MS4wLjABAAAA[\w-]{10,}$/.test(secUid)) {
+    throw new AppError('BAD_REQUEST', '缺少 sec_uid 参数', { hint: '从主页解析结果里带上来的参数不完整，重新解析一次主页再点加载更多。' });
+  }
   const data = await parseUserMore(secUid, cursor, {});
-  console.log(`[user-more] ${secUid.slice(0, 14)}… cursor=${cursor} → ${data.works.length} 个作品, hasMore=${data.hasMore}${data.exhausted ? ' (未触发下一页)' : ''} ${Date.now() - started}ms`);
+  console.log(`[user-more] douyin ${secUid.slice(0, 14)}… cursor=${cursor} → ${data.works.length} 个作品, hasMore=${data.hasMore}${data.exhausted ? ' (未触发下一页)' : ''} ${Date.now() - started}ms`);
   sendJson(res, 200, { ok: true, data });
 }
 
@@ -610,6 +627,26 @@ async function handle(req, res) {
     if (method === 'DELETE') {
       const status = await clearXhsCookie();
       console.log('[xhs-cookie] cleared local cookie file');
+      return sendJson(res, 200, { ok: true, ...status });
+    }
+    return sendJson(res, 405, { ok: false, error: { code: 'BAD_REQUEST', message: '请使用 POST 或 DELETE' } });
+  }
+  if (p === '/api/douyin-status') {
+    if (method !== 'GET') return sendJson(res, 405, { ok: false, error: { code: 'BAD_REQUEST', message: '请使用 GET' } });
+    return sendJson(res, 200, { ok: true, ...(await getDouyinCookieStatus()) });
+  }
+  if (p === '/api/douyin-cookie') {
+    if (method === 'POST') {
+      const body = await readJsonBody(req, 256 * 1024);
+      const raw = body && body.cookie;
+      const status = await saveDouyinCookie(raw);
+      const converted = !!raw && String(raw).trim() !== normalizeCookieInput(raw);
+      console.log(`[douyin-cookie] saved ${status.pairs} pairs, ${status.length} chars${converted ? ' (extracted from pasted text)' : ''}`);
+      return sendJson(res, 200, { ok: true, converted, ...status });
+    }
+    if (method === 'DELETE') {
+      const status = await clearDouyinCookie();
+      console.log('[douyin-cookie] cleared local cookie file');
       return sendJson(res, 200, { ok: true, ...status });
     }
     return sendJson(res, 405, { ok: false, error: { code: 'BAD_REQUEST', message: '请使用 POST 或 DELETE' } });

@@ -44,20 +44,23 @@
     <button type="button" class="pill pill-btn" id="cookieBtn" title="配置小红书登录态 Cookie（仅保存在本机）">
       <i class="pill-dot off" id="cookieDot"></i><span id="cookieBtnText">小红书 Cookie：未配置</span>
     </button>
-    <span class="pill"><i class="pill-dot"></i>本地运行</span>
+    <button type="button" class="pill pill-btn" id="douyinCookieBtn" title="配置抖音登录态 Cookie（仅保存在本机）">
+      <i class="pill-dot off" id="douyinDot"></i><span id="douyinCookieBtnText">抖音 Cookie：未配置</span>
+    </button>
+    <span class="pill local-pill"><i class="pill-dot"></i>本地运行</span>
     <a class="top-link" href="#help">使用说明</a>
   </div>
 </header>
 
 <main class="container">
   <section class="hero">
-    <span class="eyebrow"><svg class="ico"><use href="#i-spark"/></svg>支持抖音图文 · 实况图 · 小红书图文笔记</span>
+    <span class="eyebrow"><svg class="ico"><use href="#i-spark"/></svg>抖音 / 小红书图文 · 实况图 · 主页作品下载</span>
     <h1>粘贴链接，把<em>原图</em>和<em>实况</em>一起带走</h1>
-    <p class="sub">自动识别作者、文案与全部图片；实况图可转成视频下载。粘贴抖音主页链接还能列出最新作品，视频 / 图文逐个下载。</p>
+    <p class="sub">自动识别作者、文案与全部图片；实况图可转成视频下载。粘贴抖音或小红书的主页链接还能列出最新作品 / 笔记，视频、图片逐个下载；右上角可配置两个平台的登录 Cookie。</p>
 
     <form class="input-card" id="parseForm" autocomplete="off">
       <label class="sr-only" for="linkInput">作品链接</label>
-      <textarea id="linkInput" rows="1" spellcheck="false" placeholder="粘贴作品链接（抖音 / 小红书）、抖音主页链接，或整段分享文案…"></textarea>
+      <textarea id="linkInput" rows="1" spellcheck="false" placeholder="粘贴作品链接、抖音 / 小红书主页链接，或整段分享文案…"></textarea>
       <div class="input-bar">
         <div class="input-tips">
           <svg class="ico"><use href="#i-info"/></svg>
@@ -76,6 +79,7 @@
       <button type="button" class="chip" data-demo="douyin"><i class="dot"></i>抖音图文 + 实况</button>
       <button type="button" class="chip xhs" data-demo="xhs"><i class="dot"></i>小红书图文</button>
       <button type="button" class="chip" data-demo="home"><i class="dot"></i>抖音主页（3 个作品）</button>
+      <button type="button" class="chip xhs" data-demo="xhshome"><i class="dot"></i>小红书主页（3 篇笔记）</button>
       <span class="samples-sep" aria-hidden="true"></span>
       <button type="button" class="chip err" data-demo="err:notfound">作品不存在</button>
       <button type="button" class="chip err" data-demo="err:blocked">需要登录验证</button>
@@ -99,7 +103,7 @@
       <article class="help-card">
         <span class="help-num">02</span>
         <h3>解析作品或主页</h3>
-        <p>作品链接几秒内读出作者、文案与全部图片，带「实况」标记的图可转成 MP4。粘贴抖音主页链接（douyin.com/user/… 或主页分享短链）会列出最新作品，视频直接下载，图文点开拿原图。</p>
+        <p>作品链接几秒内读出作者、文案与全部图片，带「实况」标记的图可转成 MP4。粘贴<strong>抖音主页</strong>（douyin.com/user/… 或分享短链）或<strong>小红书主页</strong>（xiaohongshu.com/user/profile/… 或 xhslink 短链）会列出最新作品 / 笔记，视频、图片卡点开即可下载。</p>
       </article>
       <article class="help-card">
         <span class="help-num">03</span>
@@ -111,7 +115,7 @@
       <span class="notice-icon"><svg class="ico"><use href="#i-lock"/></svg></span>
       <div>
         <strong>关于失败提示与使用边界</strong>
-        <p>提示「需要登录或验证」时，点「配置小红书 Cookie」，把浏览器里已登录小红书的 Cookie 贴进来再试，通常能过；提示「内容暂时无法访问」多半是作品被删除、设为私密或链接过期，回 App 重新复制分享链接。解析只读取平台页面，请仅用于个人备份，版权归原作者所有。</p>
+        <p>提示「需要登录或验证」时，点右上角「小红书 Cookie」或「抖音 Cookie」，把浏览器里对应平台已登录的 Cookie（或右键 Copy as cURL 整段）贴进来再试；登录态用来读主页和更多作品，只存在本机 <code>~/.tuxi-data/</code>。提示「内容暂时无法访问」多半是作品被删除、设为私密或链接过期，回 App 重新复制分享链接。解析只读取平台页面，请仅用于个人备份，版权归原作者所有。</p>
       </div>
     </div>
   </section>
@@ -127,10 +131,10 @@
   <div class="modal-backdrop" data-cookie-close></div>
   <section class="modal-card">
     <button type="button" class="modal-close" data-cookie-close aria-label="关闭设置"><svg class="ico"><use href="#i-close"/></svg></button>
-    <span class="modal-kicker">可选设置 · 只保存在本机</span>
+    <span class="modal-kicker" id="cookieKicker">可选设置 · 只保存在本机</span>
     <h2 id="cookieTitle">小红书 Cookie（登录态）</h2>
-    <p class="modal-desc">小红书网页版对未登录请求经常要求登录或人机验证。把你浏览器里<strong>已登录小红书</strong>的 Cookie 贴进来，解析时会带上它再请求，成功率会高很多。Cookie 只写进这台机器的用户目录 <code>~/.tuxi-data/xhs-cookie.txt</code>（不在网页项目文件夹里，发布代码不会带上它），只会在请求 <code>xiaohongshu.com</code> 时作为请求头发送，不会上传到别处，也不会写进日志。Cookie 相当于登录凭证，别把这个文件或内容发给别人。</p>
-    <ol class="modal-steps">
+    <p class="modal-desc" id="cookieDesc">小红书网页版对未登录请求经常要求登录或人机验证。把你浏览器里<strong>已登录小红书</strong>的 Cookie 贴进来，解析时会带上它再请求，成功率会高很多。Cookie 只写进这台机器的用户目录 <code>~/.tuxi-data/xhs-cookie.txt</code>（不在网页项目文件夹里，发布代码不会带上它），只会在请求 <code>xiaohongshu.com</code> 时作为请求头发送，不会上传到别处，也不会写进日志。Cookie 相当于登录凭证，别把这个文件或内容发给别人。</p>
+    <ol class="modal-steps" id="cookieSteps">
       <li>用 Chrome 或 Edge 打开 <code>xiaohongshu.com</code> 并登录自己的账号；</li>
       <li>按 <kbd>F12</kbd> 打开开发者工具，切到 <b>Network（网络）</b> 面板，刷新页面；</li>
       <li>点列表里第一条 <code>explore</code> 或 <code>homefeed</code> 请求（类型是 <code>document</code>，不是 <code>xhr</code> 的 <code>ds</code> 接口）；</li>
